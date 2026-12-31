@@ -1,0 +1,13 @@
+{
+  "name": "storytune",
+  "version": "0.1.0",
+  "description": "Turn a photo into an Instagram caption and song picks that match what is actually in it.",
+  "author": {
+    "name": "Darshan Anand",
+    "url": "https://github.com/DarshanAnand007"
+  },
+  "homepage": "https://github.com/DarshanAnand007/storytune",
+  "repository": "https://github.com/DarshanAnand007/storytune",
+  "license": "MIT",
+  "keywords": ["instagram", "captions", "music", "stories", "creators"]
+}
