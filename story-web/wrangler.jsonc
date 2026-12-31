@@ -6,8 +6,8 @@
   "preview_urls": false,
   // The worker runs first, so the security headers are on every page.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
-  // At most 10 requests a minute for each visitor.
-  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  // At most 15 requests a minute for each visitor.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 15, "period": 60 } }],
   // No logs are kept. The privacy page promises this, so leave it off.
   "observability": { "enabled": false },
   // "free" or "paid": the Gemini plan of your key. It changes the words on the privacy page.

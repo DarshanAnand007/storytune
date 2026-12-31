@@ -50,8 +50,8 @@ async function readBody(req) {
   return Buffer.concat(chunks);
 }
 
-/** settings: { GEMINI_API_KEY, ACCESS_CODE, GEMINI_PLAN }. Port 0 picks a free one. */
-export function serve(settings, { port = 0, host, perMinute = 10 } = {}) {
+/** settings: { GEMINI_API_KEY, ACCESS_CODE, GEMINI_PLAN }. Port 0 picks a free one. handle can wrap the worker. */
+export function serve(settings, { port = 0, host, perMinute = 15, handle = worker.fetch } = {}) {
   const env = { ...settings, LIMITER: makeLimiter(perMinute), ASSETS: { fetch: openFile } };
   const server = createServer(async (req, res) => {
     try {
@@ -62,7 +62,7 @@ export function serve(settings, { port = 0, host, perMinute = 10 } = {}) {
         headers: Object.entries(req.headers).filter(([, value]) => typeof value === "string"),
         body: ["GET", "HEAD"].includes(req.method) ? undefined : body,
       });
-      const response = await worker.fetch(request, env);
+      const response = await handle(request, env);
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch (error) {

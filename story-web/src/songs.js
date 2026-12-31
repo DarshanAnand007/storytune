@@ -1,8 +1,27 @@
 // Checks with Apple's free song search that songs are real. Only song names are sent.
-const MAX_SONGS = 4;
+import { PARTS } from "./prompt.js";
+
+const MAX_SONGS = 7;
 const DAY = 86_400;
 
 const plain = (text) => text.normalize("NFKD").toLowerCase().replace(/\(.*?\)|[^\p{L}\p{N}]/gu, "");
+
+const oneLine = (text) => text.replace(/\s+/g, " ").trim();
+
+/** Drops songs that were already offered as "Title by Singer". Only the title counts: many film songs have several singers. */
+export function tidySongs(songs, heard) {
+  const known = new Set(heard.map((song) => plain(song.slice(0, song.lastIndexOf(" by ")))));
+  return songs
+    .map(({ title, artist, why, part }) => ({
+      title: oneLine(title), artist: oneLine(artist), why: oneLine(why).replace(/\.$/, ""), part: PARTS.includes(part) ? part : "chorus",
+    }))
+    .filter(({ title }) => {
+      const key = plain(title);
+      if (known.has(key)) return false;
+      known.add(key);
+      return true;
+    });
+}
 
 /** Returns the song with a link to listen, or null if Apple does not know it. */
 async function findSong(song) {
@@ -30,5 +49,5 @@ export async function keepRealSongs(songs) {
   const checks = await Promise.allSettled(songs.map(findSong));
   const real = checks.filter(({ value }) => value).map(({ value }) => value).sort((a, b) => a.explicit - b.explicit);
   const unchecked = songs.filter((_, i) => checks[i].status === "rejected").map((song) => ({ ...song, link: "" }));
-  return [...real, ...unchecked].slice(0, MAX_SONGS).map(({ title, artist, why, link }) => ({ title, artist, why, link }));
+  return [...real, ...unchecked].slice(0, MAX_SONGS).map(({ explicit, ...song }) => song);
 }

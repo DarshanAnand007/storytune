@@ -1,25 +1,20 @@
-// Draws the story. The picture on screen is the same one that gets shared.
+// Draws the story. The words on screen and in the shared picture come from the same code.
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
 
 // Instagram puts its own buttons over the top and bottom, so captions start out between these.
-const SAFE = { top: 270, bottom: 1580 };
-const SIDE = 70;
-const GAP = 64;
+const SAFE = { top: 260, bottom: 1580 };
+const SIDE = 74;
+const GAP = 60;
+const MARGIN = 190; // Room around the words for the soft shade behind them.
 
 /** The kinds of lettering. Sizes are in story pixels. line is the line height, lines how many it aims for. */
 export const LOOKS = {
-  station: {
-    name: "Station", font: "Yatra One", weight: 400, largest: 104, smallest: 64, line: 1.22, lines: 3,
-    ink: "#17130a", box: { paper: "#ffc81f", x: 60, y: 54, corner: 18, keyline: 10 },
-  },
-  bubble: {
-    name: "Speech", font: "system-ui", weight: 600, largest: 74, smallest: 52, line: 1.28, lines: 4,
-    ink: "#16161a", box: { paper: "#ffffff", x: 52, y: 50, corner: 56, tail: true },
-  },
-  hand: { name: "Handwritten", font: "Kalam", weight: 700, largest: 112, smallest: 72, line: 1.18, lines: 4, ink: "#ffffff" },
-  loud: { name: "Loud", font: "Teko", weight: 700, upper: true, largest: 240, smallest: 120, line: 0.8, lines: 3, ink: "#ffffff" },
-  quiet: { name: "Quiet", font: "Tiro Devanagari Hindi", weight: 400, italic: true, largest: 104, smallest: 68, line: 1.26, lines: 4, ink: "#ffffff" },
+  bold: { name: "Bold", font: "Bricolage Grotesque", weight: 800, largest: 118, smallest: 68, line: 1.02, lines: 4, tight: -0.025 },
+  serif: { name: "Serif", font: "Instrument Serif", weight: 400, italic: true, largest: 146, smallest: 84, line: 1, lines: 4, tight: -0.01 },
+  chat: { name: "Chat", font: "system-ui", weight: 500, largest: 66, smallest: 50, line: 1.28, lines: 4, ink: "#0b0b0d", box: { paper: "#ffffff", x: 54, y: 46, corner: 62 } },
+  hand: { name: "Hand", font: "Kalam", weight: 700, largest: 108, smallest: 70, line: 1.14, lines: 4 },
+  loud: { name: "Loud", font: "Anton", weight: 400, upper: true, largest: 236, smallest: 104, line: 1.06, lines: 3 },
 };
 
 export const fontOf = ({ font, weight, italic }, size) => `${italic ? "italic " : ""}${weight} ${size}px "${font}", system-ui, sans-serif`;
@@ -66,6 +61,7 @@ export function fitText(text, look, measure) {
 /** Works out everything needed to draw the caption. The font must be loaded. */
 export function layoutCaption(context, text, look) {
   context.font = fontOf(look, 100);
+  context.letterSpacing = `${(look.tight ?? 0) * 100}px`;
   const known = new Map();
   const measure = (part) => {
     if (!known.has(part)) known.set(part, context.measureText(part).width / 100);
@@ -84,7 +80,7 @@ export function layoutCaption(context, text, look) {
 
 // --- Placing the caption ---
 
-const clamp = (value, low, high) => (low > high ? (low + high) / 2 : Math.min(Math.max(value, low), high));
+export const clamp = (value, low, high) => (low > high ? (low + high) / 2 : Math.min(Math.max(value, low), high));
 
 /** Keeps the whole caption inside the picture. spot is the middle of the caption. */
 export const keepInside = ({ width, height }, { x, y }) => ({
@@ -92,15 +88,15 @@ export const keepInside = ({ width, height }, { x, y }) => ({
   y: clamp(y, height / 2 + 40, HEIGHT - height / 2 - 40),
 });
 
-/** Picks a spot that leaves the main subject visible. All measures are in story pixels. */
-export function placeCaption(block, photo, subject) {
+/** Picks a spot that leaves the main subject visible. floor is where the page's own buttons begin. All in story pixels. */
+export function placeCaption(block, photo, subject, floor = SAFE.bottom) {
   const half = block.height / 2;
   const spots = [
     photo.bottom + GAP + half, // Under the photo
     photo.bottom - GAP - half, // Low on the photo
     photo.top + GAP + half, // High on the photo
     photo.top - GAP - half, // Above the photo
-  ].map((y) => clamp(y, SAFE.top + half, SAFE.bottom - half));
+  ].map((y) => clamp(y, SAFE.top + half, Math.min(floor, SAFE.bottom) - half));
 
   const covers = (y, top, bottom) => Math.max(0, Math.min(y + half, bottom) - Math.max(y - half, top)) / block.height;
   const cost = (y, order) => {
@@ -151,9 +147,9 @@ export function placePhoto(photo, fill, subject) {
     return { left, top, width, height, corner: 0 };
   }
   const wide = photo.height / photo.width < 1.2; // Wide photos lie on the background like a print.
-  const scale = Math.min((WIDTH - (wide ? 80 : 0)) / photo.width, HEIGHT / photo.height);
+  const scale = Math.min((WIDTH - (wide ? 96 : 0)) / photo.width, HEIGHT / photo.height);
   const width = photo.width * scale, height = photo.height * scale;
-  return { left: (WIDTH - width) / 2, top: (wide ? 770 : HEIGHT / 2) - height / 2, width, height, corner: wide ? 30 : 0 };
+  return { left: (WIDTH - width) / 2, top: (wide ? 800 : HEIGHT / 2) - height / 2, width, height, corner: wide ? 44 : 0 };
 }
 
 /** Paints the photo once, so moving the caption stays smooth. */
@@ -183,6 +179,7 @@ export function makeBackdrop(photo, { fill, subject }) {
 
   return {
     canvas,
+    tiny, // For the glow around the story.
     photo: { top: Math.max(0, top), bottom: Math.min(HEIGHT, top + height) },
     subject: subject && {
       x: left + ((subject.left + subject.right) / 2) * width,
@@ -204,7 +201,7 @@ export function makeBackdrop(photo, { fill, subject }) {
 function paintShade(context, { width, height }, brightness) {
   const strength = clamp(1 - 0.4 / brightness, 0.16, 0.6);
   context.save();
-  context.scale(width / 2 + 170, height / 2 + 170);
+  context.scale(width / 2 + MARGIN, height / 2 + MARGIN);
   const shade = context.createRadialGradient(0, 0, 0, 0, 0, 1);
   shade.addColorStop(0, `rgb(0 0 0 / ${strength})`);
   shade.addColorStop(0.55, `rgb(0 0 0 / ${strength * 0.8})`);
@@ -215,56 +212,56 @@ function paintShade(context, { width, height }, brightness) {
 }
 
 function paintBox(context, { look: { box }, width, height }, pointAt) {
-  const left = -width / 2, top = -height / 2;
-  context.save();
-  context.shadowColor = "rgb(0 0 0 / 28%)";
-  context.shadowBlur = 40;
-  context.shadowOffsetY = 12;
   context.fillStyle = box.paper;
   context.beginPath();
-  context.roundRect(left, top, width, height, Math.min(box.corner, height / 2));
-  if (box.tail && pointAt) { // A small point towards the one who is talking.
-    const x = clamp(pointAt.x, left + box.corner + 40, -left - box.corner - 40);
-    const edge = pointAt.y < 0 ? top : -top;
-    const away = pointAt.y < 0 ? -1 : 1;
-    context.moveTo(x - 34, edge - away * 2);
-    context.quadraticCurveTo(x - 4, edge + away * 14, x + (pointAt.x < x ? -26 : 26), edge + away * 52);
-    context.quadraticCurveTo(x + 22, edge + away * 16, x + 34, edge - away * 2);
-  }
+  context.roundRect(-width / 2, -height / 2, width, height, Math.min(box.corner, height / 2));
   context.fill();
-  context.restore();
-  if (box.keyline) { // The thin black frame of a station board.
-    context.strokeStyle = "#17130a";
-    context.lineWidth = 5;
+  if (!pointAt) return;
+  // Two small dots lead to the one who is talking.
+  const side = pointAt.x < 0 ? -1 : 1, up = pointAt.y < 0 ? -1 : 1;
+  for (const [x, y, size] of [[width / 2 - 60, height / 2 + 2, 25], [width / 2 - 30, height / 2 + 42, 11]]) {
     context.beginPath();
-    context.roundRect(left + box.keyline, top + box.keyline, width - 2 * box.keyline, height - 2 * box.keyline, box.corner - 7);
-    context.stroke();
+    context.arc(side * x, up * y, size, 0, Math.PI * 2);
+    context.fill();
   }
 }
 
-/** shown goes from 0 to 1 while a new caption appears. */
-export function drawStory(context, backdrop, block, spot, shown = 1) {
-  context.drawImage(backdrop.canvas, 0, 0);
-  if (!block || shown === 0) return; // Letters first drawn fully see-through stay invisible in Safari.
+function paintWords(context, backdrop, block, spot) {
   const { look, lines, size, rise, height } = block;
   context.save();
-  context.globalAlpha = shown;
   context.translate(spot.x, spot.y);
-  context.scale(0.94 + 0.06 * shown, 0.94 + 0.06 * shown);
   if (look.box) {
     const { subject } = backdrop;
     paintBox(context, block, subject && { x: subject.x - spot.x, y: (subject.top * 2 + subject.bottom) / 3 - spot.y });
   } else {
     paintShade(context, block, backdrop.brightness(block, spot));
-    context.shadowColor = "rgb(0 0 0 / 40%)";
-    context.shadowBlur = 24;
-    context.shadowOffsetY = 4;
+    context.shadowColor = "rgb(0 0 0 / 30%)";
+    context.shadowBlur = 28;
   }
   context.font = fontOf(look, size);
-  context.fillStyle = look.ink;
+  context.letterSpacing = `${(look.tight ?? 0) * size}px`;
+  context.fillStyle = look.ink ?? "#ffffff";
   context.textAlign = "center";
   context.textBaseline = "alphabetic";
   const first = -height / 2 + (look.box?.y ?? 0) + rise;
   lines.forEach((line, i) => context.fillText(line, 0, first + i * look.line * size));
   context.restore();
+}
+
+/** Only the words, on a see-through picture with room around them, so they can scroll over the photo. */
+export function wordsPicture(backdrop, block, spot) {
+  const { canvas, context } = newCanvas(Math.ceil(block.width + 2 * MARGIN), Math.ceil(block.height + 2 * MARGIN));
+  context.translate(canvas.width / 2 - spot.x, canvas.height / 2 - spot.y);
+  paintWords(context, backdrop, block, spot);
+  return canvas;
+}
+
+/** The finished story, ready to share. */
+export async function storyFile(backdrop, block, spot) {
+  const { canvas, context } = newCanvas(WIDTH, HEIGHT);
+  context.drawImage(backdrop.canvas, 0, 0);
+  paintWords(context, backdrop, block, spot);
+  const blob = await new Promise((resolve) => { canvas.toBlob(resolve, "image/jpeg", 0.92); });
+  if (!blob) throw new Error("No picture");
+  return new File([blob], "story.jpg", { type: "image/jpeg" });
 }

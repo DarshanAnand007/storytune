@@ -63,7 +63,7 @@ globalThis.fetch = async (url, options) => {
 const { messageFor } = await import("../src/prompt.js");
 const key = readFileSync(`${homedir()}/.config/story-suggest/gemini-key`, "utf8").trim();
 const only = process.argv[3]?.split(",").map(Number);
-const cases = CASES.map((item) => ({ want: BOTH, messages: [], shown: [], current: "", ...item })).filter((_, i) => !only || only.includes(i + 1));
+const cases = CASES.map((item) => ({ want: BOTH, messages: [], shown: [], heard: [], current: "", ...item })).filter((_, i) => !only || only.includes(i + 1));
 
 const results = await Promise.all(cases.map(async (item, i) => {
   await new Promise((resolve) => setTimeout(resolve, i * 1500)); // The free plan allows 15 a minute.

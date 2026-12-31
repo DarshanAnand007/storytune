@@ -41,15 +41,16 @@ const isTextList = (value, count, length) =>
   Array.isArray(value) && value.length <= count && value.every((item) => isText(item, length));
 
 /** Returns only the fields we know, or null if any of them is wrong. */
-function readInput({ image, language, want, messages = [], shown = [], current = "" }) {
+function readInput({ image, language, want, messages = [], shown = [], heard = [], current = "" }) {
   const valid =
     typeof image === "string" && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image) && // A JPEG
     typeof language === "string" && Object.hasOwn(LANGUAGES, language) &&
     Array.isArray(want) && want.length > 0 && want.every((part) => part === "captions" || part === "songs") &&
     isTextList(messages, LIMITS.messages, LIMITS.messageLength) &&
     isTextList(shown, LIMITS.shown, LIMITS.captionLength) &&
+    isTextList(heard, LIMITS.heard, LIMITS.songLength) &&
     isText(current, LIMITS.captionLength);
-  return valid ? { image, language, want, messages, shown, current } : null;
+  return valid ? { image, language, want, messages, shown, heard, current } : null;
 }
 
 async function handleSuggest(request, env) {

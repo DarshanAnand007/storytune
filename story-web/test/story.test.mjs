@@ -28,6 +28,10 @@ test("a caption goes under a wide photo, and away from a face at the bottom", ()
   const { y } = placeCaption(block, { top: 0, bottom: HEIGHT }, { top: 1000, bottom: 1900 });
   assert.ok(y + 100 <= 1000);
 });
+test("a caption stays above the controls", () => {
+  const block = { width: 700, height: 200 };
+  assert.ok(placeCaption(block, { top: 0, bottom: HEIGHT }, null, 900).y + 100 <= 900);
+});
 test("captions cannot be dragged off the story", () => {
   const block = { width: 600, height: 200 };
   for (const spot of [{ x: -999, y: -999 }, { x: 9999, y: 9999 }]) {

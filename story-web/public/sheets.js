@@ -13,3 +13,4 @@ export function openSheet(sheet) {
     sheet.addEventListener("close", () => resolve(sheet.returnValue), { once: true });
   });
 }
+for (const button of document.querySelectorAll("[data-close]")) button.addEventListener("click", () => button.closest("dialog").close(""));

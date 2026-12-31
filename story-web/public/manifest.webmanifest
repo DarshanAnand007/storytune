@@ -1,12 +1,12 @@
 {
-  "name": "Story Suggest",
-  "short_name": "Story Suggest",
-  "description": "Captions and a song for your Instagram story.",
+  "name": "Storytune",
+  "short_name": "Storytune",
+  "description": "Captions and songs for your Instagram story.",
   "id": "/",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1b1a16",
-  "theme_color": "#1b1a16",
+  "background_color": "#0b0b0d",
+  "theme_color": "#0b0b0d",
   "icons": [
     { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }

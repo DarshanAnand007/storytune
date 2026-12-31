@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { tidyCaptions } from "../src/suggest.js";
 import worker from "../src/worker.js";
-import { ANSWER, geminiReply, useFakeAi } from "./fake-ai.mjs";
+import { ANSWER, apple, fakeAi, geminiReply } from "./fake-ai.mjs";
 
-const fake = useFakeAi();
-const first = { answer: fake.answer, song: fake.song };
-let allowed, logged;
+const realSongs = apple.answer;
+let fake, allowed, logged;
 beforeEach(() => {
-  Object.assign(fake, first, { asked: [], songUrls: [] });
+  fake = fakeAi("secret-key");
+  Object.assign(apple, { urls: [], answer: realSongs });
   allowed = true;
   logged = [];
   console.error = (...parts) => logged.push(parts.join(" "));
@@ -44,14 +44,20 @@ test("ideas the page already offers are left out", async () => {
 });
 test("made-up songs are dropped, and a broken song search does no harm", async () => {
   const { songs } = (await send()).json;
-  assert.deepEqual(songs.map(({ title }) => title), ["Iktara", "Kabira", "Banana Pancakes"]);
-  assert.ok(songs.every(({ link }) => link.startsWith("https://music.apple.com/")));
-  assert.ok(fake.songUrls.every((url) => !url.includes("9j")));
-  fake.song = () => new Response("", { status: 403 });
+  assert.deepEqual(songs.map(({ title }) => title), ["Iktara", "Kabira", "Banana Pancakes", "Phir Le Aya Dil", "Riptide", "Ilahi", "Bloom"]);
+  assert.deepEqual(songs[0], { title: "Iktara", artist: "Kavita Seth", why: "slow and warm, like the blanket", part: "chorus", link: "https://music.apple.com/in/song/Iktara" });
+  assert.ok(apple.urls.every((url) => !url.includes("9j")));
+  apple.answer = () => new Response("", { status: 403 });
   assert.ok((await send()).json.songs.every(({ link }) => link === ""));
 });
+test("Load more: songs that were already offered are not given again", async () => {
+  fake.answer = () => geminiReply(ANSWER);
+  const { songs } = (await send({ ...input, want: ["songs"], heard: ["Iktara by Amit Trivedi", "Riptide by Vance Joy"] })).json;
+  assert.deepEqual(songs.map(({ title }) => title), ["Kabira", "Banana Pancakes", "Phir Le Aya Dil", "Ilahi", "Bloom", "Kun Faya Kun"]);
+  assert.match(fake.asked[0].text, /already offered[^]*- Iktara by Amit Trivedi/);
+});
 test("a link that is not Apple Music is never passed on", async () => {
-  fake.song = () => Response.json({ results: [{ trackName: "Iktara", artistName: "Kavita Seth", trackViewUrl: "javascript:alert(1)" }] });
+  apple.answer = () => Response.json({ results: [{ trackName: "Iktara", artistName: "Kavita Seth", trackViewUrl: "javascript:alert(1)" }] });
   assert.equal((await send()).json.songs[0].link, "");
 });
 test("only what is wanted is asked for", async () => {
@@ -77,7 +83,7 @@ test("too many tries are stopped, even with the right code", async () => {
 test("bad input is refused", async () => {
   const bad = ["{", "null", "[]", { image: "iVBORw0" }, { image: "/9j/<x>" }, { image: 5 }, { language: "__proto__" }, { language: ["english"] },
     { want: [] }, { want: ["keys"] }, { want: "songs" }, { messages: "x" }, { messages: [1] }, { messages: Array(7).fill("a") },
-    { messages: ["a".repeat(201)] }, { shown: Array(21).fill("a") }, { shown: ["a".repeat(121)] }, { current: {} }];
+    { messages: ["a".repeat(201)] }, { shown: Array(21).fill("a") }, { shown: ["a".repeat(121)] }, { heard: Array(43).fill("a") }, { heard: ["a".repeat(161)] }, { current: {} }];
   for (const change of bad) {
     const body = typeof change === "string" ? change : { ...input, ...change };
     assert.equal((await send(body)).status, 400, JSON.stringify(change));

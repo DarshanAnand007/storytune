@@ -5,3 +5,4 @@ node_modules/
 gemini-key
 test/results/
 .DS_Store
+design-notes.md

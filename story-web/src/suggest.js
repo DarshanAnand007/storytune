@@ -2,7 +2,7 @@
 import { LIMITS } from "../public/limits.js";
 import { askGemini } from "./gemini.js";
 import { ANGLES, messageFor, RULES, schemaFor } from "./prompt.js";
-import { keepRealSongs } from "./songs.js";
+import { keepRealSongs, tidySongs } from "./songs.js";
 
 const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
@@ -34,7 +34,7 @@ function readBox([top, left, bottom, right]) {
 }
 
 /** Throws when something is missing, so the second model is asked. */
-function readAnswer(found, { want, shown }) {
+function readAnswer(found, { want, shown, heard }) {
   const answer = {};
   if (want.includes("captions")) {
     answer.captions = tidyCaptions(found.captions, shown);
@@ -42,13 +42,11 @@ function readAnswer(found, { want, shown }) {
     answer.subject = readBox(found.box_2d);
     answer.next = found.next.map(oneLine).filter((text) => text && text.length <= 32 && !isGeneral(text));
   }
-  if (want.includes("songs")) {
-    answer.songs = found.songs.map(({ title, artist, why }) => ({ title: oneLine(title), artist: oneLine(artist), why: oneLine(why) }));
-  }
+  if (want.includes("songs")) answer.songs = tidySongs(found.songs, heard);
   return answer;
 }
 
-/** input: { image, language, want, messages, shown, current }, already checked by the worker. */
+/** input: { image, language, want, messages, shown, heard, current }, already checked by the worker. */
 export async function suggest(key, { image, ...input }) {
   const request = { rules: RULES, message: messageFor(input), image, schema: schemaFor(input.want) };
   const answer = await askGemini(key, request, (found) => readAnswer(found, input));

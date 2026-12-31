@@ -1,167 +1,162 @@
 // Runs the page. Everything on screen follows from "now", and render() puts it there.
 import { getPlan, getSuggestions } from "./api.js";
+import { makeDraggable } from "./drag.js";
+import { createFeed } from "./feed.js";
 import { LIMITS } from "./limits.js";
 import { openImage, openPhoto, smallCopy, tintOf } from "./photo.js";
 import { saved } from "./saved.js";
 import { canShare, copyText, shareStory } from "./share.js";
 import { openSheet } from "./sheets.js";
-import { createStage } from "./stage.js";
-import { LOOKS } from "./story.js";
+import { chosenIn, createSongRow, nameOf, newList, songItem } from "./songs.js";
+import { clamp, HEIGHT, LOOKS, makeBackdrop, storyFile, WIDTH } from "./story.js";
 
 const $ = (id) => document.getElementById(id);
-const CAPTIONS = ["captions"], SONGS = ["songs"], BOTH = ["captions", "songs"];
 const PRIVACY_VERSION = "1"; // Change this when the privacy words change, and everyone is asked again.
-const LOOK_FOR = { twist: "station", "other side": "bubble", confession: "hand", "to someone": "hand", short: "loud", quiet: "quiet", own: "station" };
-
-// The start screen shows real answers for this photo.
-const SAMPLE = {
-  spot: { x: 540, y: 745 },
-  captions: [
-    { text: "Requested a spa day, not a hike", look: "station" },
-    { text: "This is entirely your fault", look: "bubble" },
-    { text: "Send help", look: "loud" },
-    { text: "Hum rajai se bahar nahi aayenge", look: "hand" },
-  ],
+const LOOK_FOR = { twist: "bold", "other side": "chat", confession: "hand", "to someone": "serif", short: "loud", quiet: "serif" };
+const KINDS = {
+  Hindi: "Only Hindi songs", English: "Only English songs", "90s": "Only songs from the 1990s",
+  Chill: "Only calm, slow songs", Party: "Only songs to dance to",
 };
 
+const newCaption = (text, look, spot = null) => ({ text, look, spot, given: text });
 const blank = () => ({
   photo: null,
   small: "", // The copy that can be sent.
   fill: false,
   subject: null, // Where the main thing in the photo is.
-  spot: null, // Where the person dragged the caption to.
-  look: "", // The lettering the person chose. Empty means it follows the caption.
-  sets: [], // Every answer so far: { captions, at, next, label, notes }.
-  set: 0,
-  seen: [],
-  songs: [],
-  song: null,
-  running: null, // The question that is being answered: { stop, want }.
+  backdrop: null, // The photo as a story, without words.
+  floor: undefined, // How far down captions may go, so the controls never cover them.
+  captions: [], // { text, look, spot, given }. spot is null until the person moves it.
+  at: 0, // The caption on screen. One more than there are means the last slide.
+  notes: [], // What the person told us about the photo.
+  ideas: [], // Directions that fit this photo.
+  asking: null, // The question for captions that is being answered: { stop, text }.
   problem: null, // { text, again }
-  looksOpen: false,
-  learned: false,
+  editing: false,
+  lists: [newList("For you")], // One for each kind of songs.
+  list: 0,
+  leave: new AbortController(), // Stops everything when another photo comes.
 });
 let now = blank();
 let plan = "free";
-let sample = null;
-let sampleAt = 0;
+let swiped = false;
+const isTouch = matchMedia("(pointer: coarse)").matches;
 
-const stage = createStage({
-  frame: $("frame"), canvas: $("canvas"), handle: $("handle"), back: $("back"), next: $("next"),
-  onStep: step,
-  onEdit: edit,
+// The start screen shows real answers for this photo. The first one comes back at the end, so it can go round.
+const SAMPLE = [
+  ["You said a short ride", "chat"], ["Offline", "loud"], ["Boss ko bolna network nahi tha", "hand"],
+  ["Weekend plan, they said", "serif"], ["You said a short ride", "chat"],
+].map(([text, look]) => newCaption(text, look, { x: WIDTH / 2, y: 450 })); // In the sky, above the motorbike.
+let sample = null;
+
+const thisList = () => now.lists[now.list];
+const feed = createFeed($("feed"), $("tail"), { onMiddle: onCaption, onTap, onDrawn: prepareFile });
+const songRow = createSongRow($("tunes"), {
+  onMiddle(number) {
+    if (number === thisList().at) return;
+    thisList().at = number;
+    renderSongList();
+  },
+  onTap(number) {
+    const list = thisList();
+    if (number === list.songs.length) askSongs(list);
+    else if (number === list.at) openSongs();
+    else songRow.go(number);
+  },
+});
+makeDraggable($("story"), feed, {
+  isOn: () => now.editing,
   onMove(spot) {
-    now.spot = spot;
-    now.learned = true;
+    now.captions[now.at].spot = spot;
     render();
   },
 });
 
-const thisSet = () => now.sets[now.set];
-const thisCaption = () => thisSet()?.captions[thisSet().at];
-
 // --- Showing ---
 
-const isBusy = (part) => Boolean(now.running?.want.includes(part));
-
 function render() {
-  const set = thisSet();
-  const caption = isBusy("captions") ? null : thisCaption();
-  document.body.dataset.view = !now.photo ? "start" : set || now.running ? "work" : "ready";
+  const { photo, captions, at, asking, editing, backdrop } = now;
+  const caption = captions[at];
+  document.body.dataset.view = !photo ? "start" : editing ? "edit" : captions.length || asking || thisList().songs.length ? "work" : "ready";
   document.body.classList.toggle("paid", plan === "paid");
-
-  $("problem").hidden = !now.problem;
-  $("problem-text").textContent = now.problem?.text ?? "";
-  $("again").hidden = !now.problem?.again;
-  if (now.photo) renderWork(set, caption);
-  renderStory(caption);
-}
-
-function renderStory(caption) {
-  if (now.photo) {
-    const look = now.look || LOOK_FOR[caption?.angle] || "station";
-    stage.show({ photo: now.photo, fill: now.fill, subject: now.subject, spot: now.spot, text: caption?.text ?? "", look, canEdit: true });
-    $("canvas").setAttribute("aria-label", caption ? `Your story: ${caption.text}` : "Your photo");
-  } else if (sample) {
-    const { text, look } = SAMPLE.captions[sampleAt];
-    stage.show({ photo: sample, fill: true, subject: null, spot: SAMPLE.spot, text, look, canEdit: false });
-    $("canvas").setAttribute("aria-label", `A sample story. A pug in a blanket: ${text}`);
-  }
-}
-
-function renderWork(set, caption) {
-  const busy = isBusy("captions");
-  $("segments").replaceChildren(...Array.from({ length: set?.captions.length ?? 5 }, (_, i) => {
-    const bar = document.createElement("i");
-    bar.className = !busy && i <= set?.at ? "on" : "";
-    return bar;
-  }));
-  $("segments").classList.toggle("busy", busy);
-  $("asked").textContent = !busy && set?.label ? `“${set.label}”` : "";
-  $("thinking").hidden = !busy;
-  $("say").textContent = caption ? `Caption ${set.at + 1} of ${set.captions.length}: ${caption.text}` : "";
-  if (!tipTimer) $("tip").textContent = caption && !now.learned && set.captions.length > 1 ? "Tap for more. Drag to move." : "";
-
-  $("asks").hidden = now.looksOpen;
-  $("looks").hidden = !now.looksOpen;
-  $("open-looks").setAttribute("aria-expanded", now.looksOpen);
-  $("asks").replaceChildren(...askChips(set, busy));
-  $("looks").replaceChildren(...lookChips());
+  for (const id of ["open-edit", "share", "copy"]) $(id).disabled = !caption;
   $("fill").setAttribute("aria-pressed", now.fill);
-  $("fill").querySelector("use").setAttribute("href", now.fill ? "#i-fit" : "#i-fill");
-  for (const id of ["open-looks", "open-edit", "copy", "share"]) $(id).disabled = !caption;
-  $("song-name").textContent = now.song?.title ?? "Pick a song";
-  $("song-list").replaceChildren(...songRows());
+  $("previous").disabled = at === 0;
+  $("next").disabled = at === captions.length;
+  renderTail();
+  renderChips();
+  place();
+  if (photo) feed.show({ backdrop, captions, floor: now.floor });
+  else if (sample) feed.show({ backdrop: sample, captions: SAMPLE, endless: true });
 }
 
-function chip(label, action, { icon, off, on, className } = {}) {
+/** The slide after the last caption. */
+function renderTail() {
+  const { asking, problem, captions } = now;
+  $("tail-text").textContent = asking?.text ?? problem?.text ?? (captions.length ? "Want more?" : "Nothing was sent. This photo is only on your phone.");
+  $("tail-text").classList.toggle("shine", Boolean(asking));
+  $("tail-go").hidden = Boolean(asking);
+  $("tail-go").textContent = problem ? "Try again" : captions.length ? "More ideas" : "Get captions";
+  $("own").hidden = Boolean(asking) || captions.length > 0;
+}
+
+function chip(label, action, { on, className = "" } = {}) {
   const button = document.createElement("button");
   button.type = "button";
-  if (icon) button.innerHTML = `<svg><use href="#${icon}"/></svg>`; // Only our own icon names.
-  button.append(label);
-  button.disabled = Boolean(off);
+  button.textContent = label;
+  button.className = className;
   if (on !== undefined) button.setAttribute("aria-pressed", on);
-  if (className) button.className = className;
   button.addEventListener("click", action);
   return button;
 }
 
-function askChips(set, off) {
-  const ask = (label) => chip(label, () => suggest({ message: label, want: CAPTIONS }), { off });
-  const [first = [], second = []] = [set?.next.slice(0, 2), set?.next.slice(2)];
-  const other = saved.get("language") === "hinglish" ? ["english", "In English"] : ["hinglish", "In Hinglish"];
-  return [
-    now.set > 0 && chip("Undo", undo, { icon: "i-undo", off }),
-    ...first.map(ask),
-    ...["Funnier", "Shorter", "Sweeter"].map(ask),
-    chip(other[1], () => {
-      setLanguage(other[0]);
-      suggest({ message: "The same ideas in the new language", label: other[1], want: CAPTIONS });
-    }, { off }),
-    ...second.map(ask),
-    chip("New ideas", newIdeas, { off }),
-  ].filter(Boolean);
+function renderChips() {
+  const change = (label) => chip(label, () => askCaptions({ message: label }));
+  const other = saved.get("language") === "hinglish" ? "english" : "hinglish";
+  $("changes").replaceChildren(
+    ...["Funnier", "Shorter", "Sweeter"].map(change),
+    chip(other === "english" ? "In English" : "In Hinglish", () => setLanguage(other)),
+    ...now.ideas.map(change),
+  );
+  $("looks").replaceChildren(...Object.entries(LOOKS).map(([look, { name }]) => chip(name, () => {
+    now.captions[now.at].look = look;
+    render();
+  }, { on: now.captions[now.at]?.look === look, className: `look-${look}` })));
 }
 
-function lookChips() {
-  const pick = (look) => () => {
-    now.look = look;
-    render();
-  };
-  return [
-    chip("Match the words", pick(""), { on: !now.look }),
-    ...Object.entries(LOOKS).map(([key, { name }]) => chip(name, pick(key), { on: now.look === key, className: `look-${key}` })),
-  ];
+/** Puts the story where the controls leave room for it. */
+function place() {
+  const { view } = document.body.dataset;
+  const { offsetWidth, offsetHeight } = $("story");
+  const isBeside = $("tray").offsetLeft >= offsetWidth; // Phones on their side.
+  const free = view === "ready" || isBeside ? $("app").offsetHeight : $("tray").offsetTop;
+  const isKeyboardOpen = visualViewport.height < innerHeight * 0.8;
+  document.body.classList.toggle("typing", isKeyboardOpen);
+  let y = 0, scale = 1;
+  if (isBeside) now.floor = HEIGHT;
+  else if (view === "edit" || isKeyboardOpen) { // All of it is visible. With the keyboard open, it stays close to the words.
+    const top = $("bar").offsetHeight + 10;
+    const room = free - top - 16;
+    scale = clamp(room / offsetHeight, isKeyboardOpen ? 0.6 : 0, 1);
+    const height = offsetHeight * scale;
+    const words = ((feed.current()?.spot.y ?? HEIGHT / 2) / HEIGHT) * height;
+    y = top + (height <= room ? (room - height) / 2 : clamp(room / 2 - words, room - height, 0));
+  } else if (now.photo) {
+    const size = WIDTH / offsetWidth;
+    // Wide photos have empty room at the top. On phones the story moves up into it, to show more of its lower part.
+    if (offsetWidth > innerWidth - 2) y = -clamp(1610 / size - free, 0, Math.max(0, now.backdrop.photo.top / size - 64));
+    if (view === "work" && !$("ask").contains(document.activeElement)) now.floor = Math.round((free - y) * size) - 30;
+  }
+  $("app").style.setProperty("--y", `${y}px`);
+  $("app").style.setProperty("--scale", scale);
+  $("app").style.setProperty("--free", `${free}px`);
 }
 
 let tipTimer = 0;
-function tell(text) {
+function tell(text, seconds = 3.5) {
   clearTimeout(tipTimer);
   $("tip").textContent = text;
-  tipTimer = setTimeout(() => {
-    tipTimer = 0;
-    render();
-  }, 3500);
+  tipTimer = setTimeout(() => { $("tip").textContent = ""; }, seconds * 1000);
 }
 
 // --- Photo ---
@@ -169,24 +164,38 @@ function tell(text) {
 async function usePhoto(file) {
   if (!file) return;
   for (const sheet of document.querySelectorAll("dialog[open]")) sheet.close("");
+  let photo;
   try {
-    const photo = await openPhoto(file);
-    now.running?.stop.abort();
-    now = Object.assign(blank(), { photo, small: smallCopy(photo), fill: photo.height / photo.width >= 1.25 });
-    tintPage(photo);
-    suggest();
+    photo = await openPhoto(file);
   } catch (error) {
     console.error(error);
-    now.problem = { text: "That file could not be opened as a photo. Try another one." };
+    return tell("That file could not be opened as a photo. Try another one.", 6);
   }
-  render();
-}
-
-function tintPage(photo) {
+  now.leave.abort();
+  now.asking?.stop.abort();
+  now = Object.assign(blank(), { photo, small: smallCopy(photo), fill: photo.height / photo.width >= 1.25 });
   const { hue, strength } = tintOf(photo);
   document.documentElement.style.setProperty("--hue", hue);
   document.documentElement.style.setProperty("--tint", strength);
-  document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.body).backgroundColor;
+  showPhoto();
+  feed.go(0, { jump: true });
+  showSongs();
+  render();
+  if (await mayAsk() && now.photo === photo) {
+    askCaptions();
+    askSongs(thisList());
+  }
+}
+
+/** Fades the new picture in over the old one. */
+function showPhoto() {
+  if (now.photo) now.backdrop = makeBackdrop(now.photo, now);
+  const { canvas, tiny } = now.backdrop ?? sample;
+  const old = [...$("photo").children];
+  canvas.addEventListener("animationend", () => old.forEach((picture) => picture.remove()), { once: true });
+  $("photo").append(canvas);
+  $("photo").setAttribute("aria-label", now.photo ? "Your photo" : "A sample story: a motorbike on a mountain road in Spiti");
+  $("glow").getContext("2d").drawImage(tiny, 0, 0);
 }
 
 for (const input of document.querySelectorAll("input[data-photo]")) {
@@ -205,6 +214,7 @@ document.addEventListener("drop", (event) => {
 // --- Asking ---
 
 const agreement = () => `${plan}-${PRIVACY_VERSION}`;
+const hasAgreed = () => saved.get("agreed") === agreement() && Boolean(saved.get("code"));
 
 /** Nothing is ever sent before this says yes. */
 async function mayAsk() {
@@ -212,221 +222,287 @@ async function mayAsk() {
     if (await openSheet($("privacy")) !== "yes") return false;
     saved.set("agreed", agreement());
   }
-  return saved.get("code") ? true : askForCode();
+  return saved.get("code") ? true : askForCode("The person who gave you this link has it.");
 }
 
-async function askForCode(note = "The person who gave you this link has it.") {
-  $("code-note").textContent = note;
-  $("code").value = "";
-  const code = await openSheet($("code-sheet")) === "yes" && $("code").value.trim();
-  if (code) saved.set("code", code);
-  return Boolean(code);
+let codeQuestion = null; // Two answers can say the code is wrong, but it is asked for once.
+function askForCode(note) {
+  codeQuestion ??= (async () => {
+    $("code-note").textContent = note;
+    $("code").value = "";
+    const code = await openSheet($("code-sheet")) === "yes" && $("code").value.trim();
+    if (code) saved.set("code", code);
+    codeQuestion = null;
+    return Boolean(code);
+  })();
+  return codeQuestion;
 }
+
+async function ask(question, signal) {
+  const code = saved.get("code");
+  try {
+    return await getSuggestions(code, { image: now.small, language: saved.get("language") || "english", ...question }, signal);
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    const isNew = saved.get("code") !== code;
+    if (!isNew && !(await askForCode("That code was not right. Check it and try again."))) throw error;
+    return ask(question, signal);
+  }
+}
+
+const newest = (texts, count) => texts.filter(Boolean).slice(-count);
 
 /** message is what the person wants. typed means they wrote it, so its facts are remembered for later. */
-async function suggest({ message = "", typed = false, label = message, want = BOTH } = {}) {
-  const { photo } = now;
-  now.problem = null;
-  if (!(await mayAsk()) || now.photo !== photo) return render();
-
-  now.running?.stop.abort();
-  const run = { stop: new AbortController(), want };
-  now.running = run;
-  now.looksOpen = false;
-  showThinking(run);
+async function askCaptions({ message = "", typed = false, label = message, stay = false } = {}) {
+  const story = now;
+  document.activeElement?.blur(); // Closes the keyboard, so the story can be seen.
+  if (!(await mayAsk()) || story !== now) return;
+  story.asking?.stop.abort();
+  const first = story.captions.length;
+  const run = { stop: new AbortController(), text: label ? `${label}…` : first ? "More ideas…" : "Looking at your photo…" };
+  const onScreen = story.captions[Math.min(story.at, first - 1)];
+  Object.assign(story, { asking: run, problem: null });
+  for (const [after, text] of [[5000, "Finding better words…"], [11_000, "Google is slow today…"]]) {
+    setTimeout(() => {
+      run.text = text;
+      if (now.asking === run) renderTail();
+    }, after);
+  }
   render();
-
-  const notes = thisSet()?.notes ?? [];
-  const again = () => suggest({ message, typed, label, want });
+  if (!stay) feed.go(first);
   try {
-    const answer = await getSuggestions(saved.get("code"), {
-      image: now.small,
-      language: saved.get("language") || "english",
-      want,
-      messages: [...notes, message].filter(Boolean).slice(-LIMITS.messages),
-      shown: now.seen.slice(-LIMITS.shown),
-      current: message ? thisCaption()?.text ?? "" : "",
+    const answer = await ask({
+      want: ["captions"],
+      messages: newest([...story.notes, message], LIMITS.messages),
+      shown: newest(story.captions.map(({ given }) => given), LIMITS.shown),
+      current: message ? onScreen?.text ?? "" : "",
     }, run.stop.signal);
-    if (now.running !== run) return;
-    now.running = null;
-    if (answer.songs) now.songs = answer.songs;
-    if (answer.captions) {
-      now.subject ??= answer.subject;
-      now.seen.push(...answer.captions.map(({ text }) => text));
-      now.sets = [...now.sets.slice(0, now.set + 1), {
-        captions: answer.captions, at: 0, next: answer.next, label, notes: typed ? [...notes, message] : notes,
-      }];
-      now.set = now.sets.length - 1;
+    if (story.asking !== run || story !== now) return;
+    story.captions.push(...answer.captions.map(({ text, angle }) => newCaption(text, LOOK_FOR[angle])));
+    story.ideas = answer.next;
+    if (typed) story.notes.push(message);
+    if (!story.subject) {
+      story.subject = answer.subject;
+      if (story.fill) showPhoto(); // Now the main thing can be kept in view.
+      else story.backdrop.subject = makeBackdrop(story.photo, story).subject;
     }
+    $("say").textContent = `${answer.captions.length} new captions.`;
+    if (!swiped) tell(isTouch ? "Swipe up for more captions" : "Scroll for more captions", 5);
   } catch (error) {
-    if (now.running !== run) return; // Stopped, because something newer was asked.
-    now.running = null;
-    if (error.status === 401) {
-      saved.forget(["code"]);
-      if (await askForCode("That code was not right. Check it and try again.")) return again();
-    }
-    now.problem = { text: error.message, again };
+    if (story.asking !== run || story !== now) return; // Something newer was asked.
+    story.problem = { text: error.message, again: () => askCaptions({ message, typed, label, stay }) };
+    $("say").textContent = error.message;
   }
+  story.asking = null;
   render();
+  if (!stay && story.at !== first) feed.go(first);
 }
+const moreCaptions = (stay) => askCaptions({ message: now.captions.length ? "Completely new ideas" : "", label: "", stay });
 
-const newIdeas = () => suggest({ message: now.sets.length ? "Completely new ideas" : "", label: "New ideas", want: CAPTIONS });
-
-function showThinking(run) {
-  const steps = [[0, "Looking at your photo"], [5000, "Finding better words"], [11000, "Google is slow today"]];
-  for (const [after, text] of steps) {
-    setTimeout(() => { if (now.running === run) $("thinking-text").textContent = text; }, after);
+async function askSongs(list) {
+  const story = now;
+  if (list.busy || !(await mayAsk()) || story !== now || list.busy) return;
+  Object.assign(list, { busy: true, problem: "" });
+  showSongs();
+  try {
+    const { songs } = await ask({
+      want: ["songs"],
+      messages: newest([...story.notes, list.wish], LIMITS.messages),
+      heard: newest(list.songs.map(({ title, artist }) => `${title} by ${artist}`), LIMITS.heard),
+    }, story.leave.signal);
+    list.songs.push(...songs);
+    if (!songs.length) list.problem = "No other songs came back. Try another kind.";
+  } catch (error) {
+    list.problem = error.message;
   }
+  list.busy = false;
+  if (story === now) showSongs();
 }
 
-for (const [form, field, want] of [["ask", "ask-text", BOTH], ["song-ask", "song-text", SONGS]]) {
+$("ask-text").addEventListener("focus", () => tell(""));
+const isAboutSongs = (text) => /\b(songs?|music|singers?|tracks?|gaan[aeo]|gane)\b/i.test(text);
+for (const [form, field] of [["ask", "ask-text"], ["song-ask", "song-text"]]) {
+  // A tap on a chip must not close the keyboard first, because that would move the chip away.
+  $(form).addEventListener("mousedown", (event) => { if (event.target !== $(field)) event.preventDefault(); });
   $(form).addEventListener("submit", (event) => {
     event.preventDefault();
     const message = $(field).value.trim();
-    if (!message) return $(field).focus();
+    if (!message) return;
     $(field).value = "";
-    $(field).blur(); // Closes the keyboard, so the story can be seen.
-    suggest({ message, typed: true, want });
+    $(field).blur();
+    if (form === "ask" && !isAboutSongs(message)) askCaptions({ message, typed: true, label: `“${message}”` });
+    else openList(message, message);
   });
 }
-$("again").addEventListener("click", () => now.problem?.again());
-$("get").addEventListener("click", () => suggest());
-
-// --- Going through captions, and changing them ---
-
-function step(by) {
-  const set = thisSet();
-  if (!set || isBusy("captions")) return;
-  now.learned = true;
-  if (set.captions[set.at + by]) set.at += by;
-  else if (now.sets[now.set + by]) {
-    now.set += by;
-    thisSet().at = by > 0 ? 0 : thisSet().captions.length - 1;
-  } else if (by > 0) return newIdeas();
-  render();
-}
-
-function undo() {
-  now.set -= 1;
-  render();
-}
-
-document.addEventListener("keydown", ({ key, target }) => {
-  if (target.closest("input, textarea, dialog")) return;
-  if (key === "ArrowRight") step(1);
-  if (key === "ArrowLeft") step(-1);
+$("tail-go").addEventListener("click", () => {
+  if (now.problem) now.problem.again();
+  else moreCaptions();
+  if (!thisList().songs.length) askSongs(thisList());
 });
 
-/** Changes the caption on screen, or starts one by hand when there is none yet. */
-async function edit() {
-  const caption = thisCaption();
-  $("edit-text").value = caption?.text ?? "";
-  const done = openSheet($("edit-sheet"));
-  $("edit-text").focus();
-  if (await done !== "yes") return;
-  const text = $("edit-text").value.replace(/\s+/g, " ").trim();
-  if (!text) return;
-  if (caption) caption.text = text;
-  else now.sets = [{ captions: [{ text, angle: "own" }], at: 0, next: [], label: "", notes: [] }];
-  now.problem = null;
+// --- Going through the captions ---
+
+function onCaption(at) {
+  if (!now.photo) return;
+  now.at = at;
+  if (at > 0 && !swiped) {
+    swiped = true;
+    tell("");
+  }
   render();
+  prepareFile();
+  // New ideas are fetched while the last caption is being read.
+  if (at > 0 && at >= now.captions.length - 1 && !now.asking && !now.problem && hasAgreed()) moreCaptions(true);
 }
-$("own").addEventListener("click", edit);
-$("open-edit").addEventListener("click", edit);
+$("previous").addEventListener("click", () => feed.step(-1));
+$("next").addEventListener("click", () => feed.step(1));
+document.addEventListener("keydown", (event) => {
+  if (!now.photo || event.composedPath()[0].closest?.("input, textarea, dialog")) return;
+  if (now.editing) {
+    if (event.key === "Escape") finishEdit();
+    return;
+  }
+  const to = { ArrowLeft: -1, ArrowRight: 1 }[event.key], by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  if (!to && !by) return;
+  event.preventDefault();
+  if (by) feed.step(by);
+  else songRow.go(clamp(thisList().at + to, 0, thisList().songs.length));
+});
+
+// --- Changing a caption ---
+
+function onTap() {
+  if (!now.photo) return;
+  if (now.editing) $("edit-text").focus();
+  else startEdit();
+}
+function startEdit() {
+  now.editing = true;
+  tell("");
+  $("edit-text").value = now.captions[now.at].text;
+  render();
+  feed.current()?.words.focus({ preventScroll: true });
+}
+function finishEdit() {
+  const caption = now.captions[now.at];
+  caption.text = caption.text.replace(/\s+/g, " ").trim() || caption.given; // Emptied by accident: the old words come back.
+  if (!caption.text) now.captions.splice(now.at, 1);
+  now.editing = false;
+  $("edit-text").blur();
+  render();
+  feed.current()?.words.focus({ preventScroll: true });
+}
+$("open-edit").addEventListener("click", startEdit);
+$("done").addEventListener("click", finishEdit);
+$("own").addEventListener("click", () => {
+  now.problem = null;
+  now.captions = [newCaption("", "bold")];
+  now.at = 0;
+  startEdit();
+  $("edit-text").focus();
+});
+$("edit-text").addEventListener("input", ({ target }) => {
+  now.captions[now.at].text = target.value;
+  render();
+});
 $("edit-text").addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || event.isComposing) return;
   event.preventDefault();
-  $("edit-sheet").close("yes");
-});
-
-$("open-looks").addEventListener("click", () => {
-  now.looksOpen = !now.looksOpen;
-  render();
-});
-$("fill").addEventListener("click", () => {
-  now.fill = !now.fill;
-  render();
-});
-$("copy").addEventListener("click", async () => {
-  try {
-    await copyText(thisCaption().text);
-    tell("Caption copied");
-  } catch {
-    tell("Copying is not allowed here");
-  }
+  finishEdit();
 });
 
 // --- Songs ---
 
-function note(text) {
-  const row = document.createElement("li");
-  row.className = "note";
-  row.textContent = text;
-  return row;
+const openSongs = () => openSheet($("songs-sheet"));
+$("all-songs").addEventListener("click", openSongs);
+
+function showSongs() {
+  songRow.show(thisList());
+  renderSongList();
 }
 
-function songRows() {
-  if (isBusy("songs")) return [note("Finding songs…")];
-  if (now.problem) return [note(now.problem.text), ...now.songs.map(songRow)];
-  return now.songs.length ? now.songs.map(songRow) : [note("No songs yet. Ask for some below.")];
+function renderSongList() {
+  const list = thisList();
+  $("song-list").replaceChildren(...list.songs.map((song, i) => songItem(song, song === chosenIn(list), () => {
+    list.at = i;
+    $("songs-sheet").close();
+    songRow.go(i);
+    copySong();
+  })));
+  $("song-note").textContent = list.busy ? "Finding songs…" : list.problem;
+  $("song-note").classList.toggle("shine", list.busy);
+  $("more-songs").hidden = list.busy;
+  $("more-songs").textContent = list.songs.length ? "Load more" : "Find songs";
+  const names = [...new Set([...now.lists.map(({ name }) => name), ...Object.keys(KINDS)])];
+  $("kinds").replaceChildren(...names.map((name) => chip(name, () => openList(name, KINDS[name]), { on: name === list.name })));
 }
 
-function songRow(song) {
-  const row = document.createElement("li");
-  const words = document.createElement("div");
-  const title = document.createElement("strong");
-  const artist = document.createElement("span");
-  const why = document.createElement("small");
-  title.textContent = song.title;
-  artist.textContent = song.artist;
-  why.textContent = song.why;
-  words.append(title, artist, why);
-  const chosen = now.song === song;
-  row.classList.toggle("chosen", chosen);
-  row.append(words, ...(song.link ? [listenLink(song)] : []), chip(chosen ? "Copied" : "Use", () => useSong(song), { on: chosen }));
-  return row;
+function openList(name, wish) {
+  let number = now.lists.findIndex((list) => list.name === name);
+  if (number < 0) number = now.lists.push(newList(name, wish)) - 1;
+  now.list = number;
+  showSongs();
+  if (!thisList().songs.length) askSongs(thisList());
 }
+$("more-songs").addEventListener("click", () => askSongs(thisList()));
 
-function listenLink({ title, link }) {
-  const listen = document.createElement("a");
-  Object.assign(listen, { href: link, target: "_blank", rel: "noopener", textContent: "Listen" });
-  listen.setAttribute("aria-label", `Listen to ${title} in Apple Music`);
-  return listen;
+/** Instagram has no way to pass on a song, so its name is copied to be pasted there. */
+function copySong() {
+  const song = chosenIn(thisList());
+  if (!song) return;
+  copyText(nameOf(song)).then(
+    () => tell(`“${song.title}” is copied. In Instagram, tap stickers, then Music, and paste it.`, 9),
+    () => tell(`In Instagram, tap stickers, then Music, and look for “${song.title}”.`, 9),
+  );
 }
-
-async function useSong(song) {
-  now.song = song;
-  await copyText(`${song.title} ${song.artist}`).catch(() => {}); // The name can still be typed by hand.
-  render();
-}
-$("open-songs").addEventListener("click", () => {
-  render();
-  openSheet($("songs-sheet"));
-});
 
 // --- Sharing ---
 
+let file = null, fileTimer = 0;
+/** Makes the picture ahead of time, because iPhones only allow sharing right after a tap. */
+function prepareFile() {
+  file = null;
+  clearTimeout(fileTimer);
+  fileTimer = setTimeout(getFile, 400);
+}
+function getFile() {
+  clearTimeout(fileTimer);
+  const words = now.photo && feed.current();
+  if (words) file ??= storyFile(now.backdrop, words.block, words.spot);
+  return file;
+}
 $("share").addEventListener("click", async () => {
+  copySong();
   try {
-    const file = await stage.getFile();
-    const result = await shareStory(file);
-    if (result === "shared" && now.song) tell(`In Instagram: stickers, Music, then paste “${now.song.title}”`);
-    if (result === "saved") tell("Saved to your downloads");
-    if (result !== "hold") return;
-    $("save-image").src = URL.createObjectURL(file);
+    const picture = await getFile();
+    if (await shareStory(picture) !== "hold") return;
+    $("save-image").src = URL.createObjectURL(picture);
     await openSheet($("save-sheet"));
     URL.revokeObjectURL($("save-image").src);
   } catch (error) {
     console.error(error);
+    prepareFile();
     tell("That did not work. Please try again.");
   }
 });
-$("share-text").textContent = canShare || matchMedia("(pointer: coarse)").matches ? "Share story" : "Download story";
+$("share-text").textContent = canShare || isTouch ? "Share" : "Save";
 
-// --- Privacy and language ---
+// --- More: language, copying, filling, privacy ---
 
+$("open-more").addEventListener("click", () => openSheet($("more-sheet")));
+$("copy").addEventListener("click", () => {
+  $("more-sheet").close();
+  copyText(now.captions[now.at].text).then(() => tell("Caption copied"), () => tell("Copying is not allowed here"));
+});
+$("fill").addEventListener("click", () => {
+  $("more-sheet").close();
+  now.fill = !now.fill;
+  showPhoto();
+  render();
+});
 for (const button of document.querySelectorAll("[data-open=privacy]")) {
   button.addEventListener("click", async () => {
+    $("more-sheet").close();
     if (await openSheet($("privacy")) === "yes") saved.set("agreed", agreement());
   });
 }
@@ -435,12 +511,18 @@ $("forget").addEventListener("click", () => {
   location.replace("/");
 });
 
+function showLanguage() {
+  const language = saved.get("language") || "english";
+  for (const input of document.querySelectorAll(".switch input")) input.checked = input.value === language;
+}
 function setLanguage(language) {
   saved.set("language", language);
-  for (const input of document.querySelectorAll("input[name=language]")) input.checked = input.value === language;
+  showLanguage();
+  $("more-sheet").close();
+  if (now.captions.length) askCaptions({ message: "The same ideas in the new language", label: language === "english" ? "In English" : "In Hinglish" });
 }
-$("language").addEventListener("change", ({ target }) => setLanguage(target.value));
-if (saved.get("language")) setLanguage(saved.get("language"));
+for (const field of document.querySelectorAll(".switch")) field.addEventListener("change", ({ target }) => setLanguage(target.value));
+showLanguage();
 
 // --- Start ---
 
@@ -460,15 +542,19 @@ function fitScreen() {
 visualViewport.addEventListener("resize", fitScreen);
 visualViewport.addEventListener("scroll", fitScreen);
 fitScreen();
+const watcher = new ResizeObserver(render);
+for (const id of ["tray", "app"]) watcher.observe($(id));
 
 plan = await getPlan();
 render();
-sample = await openImage("/sample.jpg").catch(() => null);
-render();
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  setInterval(() => {
-    if (now.photo || document.hidden || document.querySelector("dialog[open]")) return;
-    sampleAt = (sampleAt + 1) % SAMPLE.captions.length;
-    render();
-  }, 3400);
+const samplePhoto = await openImage("/sample.jpg").catch(() => null);
+if (samplePhoto) {
+  sample = makeBackdrop(samplePhoto, { fill: true, subject: null });
+  if (!now.photo) showPhoto();
+  render();
 }
+setInterval(() => {
+  if (now.photo || !sample || document.hidden || document.querySelector("dialog[open]")) return;
+  if (feed.at === SAMPLE.length - 1) feed.go(0, { jump: true });
+  feed.go(feed.at + 1);
+}, 3200);
