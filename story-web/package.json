@@ -1,0 +1,21 @@
+{
+  "name": "story-suggest",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Captions and a song for an Instagram story, shown right on your photo.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "test": "node --test test/server.test.mjs test/story.test.mjs",
+    "test:browser": "node --test test/browser.test.mjs",
+    "test:captions": "node test/captions.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "axe-core": "^4.10.0",
+    "playwright": "^1.50.0",
+    "qrcode-terminal": "^0.12.0",
+    "wrangler": "^4.0.0"
+  }
+}

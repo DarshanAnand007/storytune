@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Photo Suggest",
+  "version": "0.5.0",
+  "description": "Suggests story captions and songs for a photo you choose, using the Gemini API. Never posts for you.",
+  "minimum_chrome_version": "138",
+  "permissions": [
+    "activeTab",
+    "sidePanel",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Capture this tab and get suggestions"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://itunes.apple.com/*"
+  ]
+}

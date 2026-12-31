@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Photo Suggest</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <h1>Photo Suggest</h1>
+    <p id="hint">Click the toolbar icon to capture this tab, or choose, paste or drop a photo.</p>
+
+    <canvas id="photo" hidden></canvas>
+
+    <div class="row">
+      <label class="button">
+        Choose photo
+        <input id="file" type="file" accept="image/*,.heic,.heif" />
+      </label>
+      <button id="reset" type="button" hidden>Undo crop</button>
+    </div>
+
+    <label for="style">Caption style</label>
+    <select id="style">
+      <option value="funny">Funny</option>
+      <option value="friendly">Friendly</option>
+      <option value="short">Short</option>
+      <option value="poetic">Poetic</option>
+    </select>
+
+    <label for="language">Language</label>
+    <select id="language">
+      <option value="english">English</option>
+      <option value="hinglish">Hinglish</option>
+    </select>
+
+    <label for="request">Your own request (optional)</label>
+    <input id="request" type="text" maxlength="200" placeholder="Mention my birthday, use a 90s song" />
+
+    <button id="go" class="primary" type="button" disabled>Get suggestions</button>
+    <p class="note">This sends the photo to Google. On the free plan, Google may review and use it, so avoid photos with people or private details.</p>
+    <p id="status" role="status"></p>
+
+    <section id="results" hidden>
+      <p id="summary"></p>
+      <h2>Captions</h2>
+      <ul id="captions"></ul>
+      <h2>Songs</h2>
+      <p class="note">AI can get song names wrong. Use the search link to check.</p>
+      <ul id="songs"></ul>
+    </section>
+
+    <details id="settings">
+      <summary>Gemini API key: <span id="key-state"></span></summary>
+      <form id="key-form" class="row">
+        <input id="key" type="password" autocomplete="off" aria-label="Gemini API key" placeholder="Paste your key" />
+        <button type="submit">Save</button>
+        <button id="remove-key" type="button" hidden>Remove</button>
+      </form>
+    </details>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Story Suggest</title>
+  <meta name="description" content="Captions and a song for your Instagram story.">
+  <meta name="theme-color" content="#1b1a16">
+  <meta name="apple-mobile-web-app-title" content="Story Suggest">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preload" href="/fonts/yatra-one-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/sample.jpg" as="image">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body data-view="start">
+
+<svg class="unseen" aria-hidden="true">
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m4 17 4.7-4.6a1.5 1.5 0 0 1 2.1 0L17 18.6M14.6 15.3l1.3-1.2a1.5 1.5 0 0 1 2.1 0l2.6 2.6"/><circle cx="15.5" cy="9.3" r="1.4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 5 5.8v5.4c0 4.3 2.9 7.9 7 9.6 4.1-1.7 7-5.3 7-9.6V5.8z"/><path d="m9 11.9 2.2 2.2 4-4.2"/></symbol>
+  <symbol id="i-fill" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5 5.6 15 15.8 4.8a1.8 1.8 0 0 1 2.6 0l.8.8a1.8 1.8 0 0 1 0 2.6L9 18.4z"/><path d="m13.8 6.8 3.4 3.4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.6"/><path d="M15.5 5.6A2.1 2.1 0 0 0 13.4 4H6.6A2.6 2.6 0 0 0 4 6.6v6.8c0 1 .7 1.9 1.6 2.1"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.5V5.8l10-2v11.7"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.5V3.5M8 7.2l4-3.9 4 3.9"/><path d="M8.5 10.5H7A2.5 2.5 0 0 0 4.5 13v5A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5v-5a2.5 2.5 0 0 0-2.5-2.5h-1.5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.3l6-5.9 6 5.9"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5 4.5 9l4 4"/><path d="M5 9h9a5.2 5.2 0 0 1 0 10.4h-3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
+<main class="app">
+  <section class="stage" aria-label="Your story">
+    <div class="side left when-photo">
+      <label class="round"><input class="unseen" type="file" accept="image/*,.heic,.heif" data-photo aria-label="Choose another photo"><svg><use href="#i-photo"/></svg></label>
+      <button class="round" type="button" data-open="privacy" aria-label="Privacy"><svg><use href="#i-shield"/></svg></button>
+    </div>
+
+    <div class="frame" id="frame">
+      <canvas id="canvas" width="1080" height="1920" role="img" aria-label="Your story"></canvas>
+      <button class="zone back" id="back" type="button" aria-label="Previous caption"></button>
+      <button class="zone next" id="next" type="button" aria-label="Next caption"></button>
+      <button class="handle" id="handle" type="button" hidden></button>
+      <div class="top" aria-hidden="true">
+        <div class="segments" id="segments"></div>
+        <p class="asked" id="asked"></p>
+      </div>
+      <div class="thinking" id="thinking" hidden><span id="thinking-text"></span><i></i><i></i><i></i></div>
+      <p class="tip" id="tip" role="status"></p>
+    </div>
+
+    <div class="side right when-story">
+      <button class="round letters" id="open-looks" type="button" aria-label="Lettering" aria-expanded="false" aria-controls="looks">Aa</button>
+      <button class="round" id="fill" type="button" aria-label="Fill the screen with the photo" aria-pressed="false"><svg><use href="#i-fill"/></svg></button>
+      <button class="round" id="open-edit" type="button" aria-label="Edit the caption"><svg><use href="#i-edit"/></svg></button>
+      <button class="round" id="copy" type="button" aria-label="Copy the caption"><svg><use href="#i-copy"/></svg></button>
+    </div>
+  </section>
+
+  <section class="tray" aria-label="Controls">
+    <div class="problem" id="problem" role="alert" hidden><p id="problem-text"></p><button type="button" id="again">Try again</button></div>
+
+    <div class="panel start">
+      <h1>Words and a song for your story</h1>
+      <p>Pick a photo. The captions show up right on it.</p>
+      <label class="big main"><input class="unseen" type="file" accept="image/*,.heic,.heif" data-photo>Choose a photo</label>
+      <fieldset class="switch" id="language">
+        <legend class="unseen">Language of the captions</legend>
+        <span aria-hidden="true">Captions in</span>
+        <label><input class="unseen" type="radio" name="language" value="english" checked><span>English</span></label>
+        <label><input class="unseen" type="radio" name="language" value="hinglish"><span>Hinglish</span></label>
+      </fieldset>
+      <p class="small"><span class="plan-free">For now, please use photos without people. </span><button class="link" type="button" data-open="privacy">Your privacy</button></p>
+    </div>
+
+    <div class="panel ready">
+      <p>Nothing was sent. This photo is only on your phone.</p>
+      <button class="big main" type="button" id="get">Get captions</button>
+      <button class="big" type="button" id="own">Write my own</button>
+    </div>
+
+    <div class="panel work">
+      <div class="chips" id="asks" role="group" aria-label="Change the captions"></div>
+      <div class="chips" id="looks" role="group" aria-label="Lettering" hidden></div>
+      <form class="ask" id="ask">
+        <input id="ask-text" type="text" maxlength="200" enterkeyhint="send" autocomplete="off" aria-label="Tell it more, or ask for a change" placeholder="Say more, like “Bruno’s first winter”">
+        <button type="submit" aria-label="Send"><svg><use href="#i-send"/></svg></button>
+      </form>
+      <div class="actions">
+        <button class="big" type="button" id="open-songs"><svg><use href="#i-note"/></svg><span id="song-name">Pick a song</span></button>
+        <button class="big main" type="button" id="share"><svg><use href="#i-share"/></svg><span id="share-text">Share story</span></button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<p class="unseen" id="say" aria-live="polite"></p>
+
+<dialog class="sheet" id="privacy" autofocus aria-labelledby="privacy-title">
+  <form method="dialog">
+    <h2 id="privacy-title">Before a photo is sent</h2>
+    <div class="scroll" tabindex="0" role="group" aria-labelledby="privacy-title">
+      <p>An AI from Google has to see your photo to write the captions. This is all that happens to it.</p>
+      <h3>What is sent</h3>
+      <p>A small copy of the photo, with its location taken out, and anything you type in the box. It goes through this app’s server, on Cloudflare, to Google Gemini.</p>
+      <h3>What Google does with it</h3>
+      <p class="plan-free">This app is on Google’s free plan. Google may use what you send to improve its products, and people who work there may see it. <strong>So please choose photos without people, and nothing private, such as ID cards, addresses or number plates.</strong></p>
+      <p class="plan-paid">Google does not use it to improve its products. It keeps a record for a limited time, only to check for misuse. <strong>Use photos of other people only if they are fine with it, and nothing private, such as ID cards.</strong></p>
+      <h3>What we keep</h3>
+      <p>Nothing. No account, no ads, no tracking. Our server forgets your photo and your words as soon as you have your answer. To stop misuse, it counts the requests from your internet address, for one minute at a time.</p>
+      <h3>What stays on your phone</h3>
+      <p>Your access code, your language, and your yes to this page. <button class="link" type="button" id="forget">Delete them now</button></p>
+      <h3>Songs</h3>
+      <p>Song names are looked up with Apple, to make sure the songs are real. Your photo is never sent to Apple.</p>
+      <h3>Questions</h3>
+      <p>Ask the person who gave you this link.</p>
+    </div>
+    <footer>
+      <button class="big main" value="yes" id="agree">I’m 18 or older, and I agree</button>
+      <button class="big" value="" id="decline">Not now</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="code-sheet" aria-labelledby="code-title">
+  <form method="dialog">
+    <h2 id="code-title">Enter the access code</h2>
+    <p id="code-note">The person who gave you this link has it.</p>
+    <input class="field" id="code" type="text" aria-labelledby="code-title" aria-describedby="code-note" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="100">
+    <footer>
+      <button class="big main" value="yes">Continue</button>
+      <button class="big" value="" formnovalidate>Cancel</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="edit-sheet" aria-labelledby="edit-title">
+  <form method="dialog">
+    <h2 id="edit-title">Your caption</h2>
+    <textarea class="field" id="edit-text" rows="2" maxlength="120" aria-labelledby="edit-title" enterkeyhint="done"></textarea>
+    <footer class="pair">
+      <button class="big" value="">Cancel</button>
+      <button class="big main" value="yes">Done</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="songs-sheet" autofocus aria-labelledby="songs-title">
+  <form method="dialog">
+    <header><h2 id="songs-title">Songs for this story</h2><button class="round" value="" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
+    <p class="small">Instagram doesn’t let other apps add music. Tap Use to copy the name. Then in Instagram, open stickers, choose Music and paste it.</p>
+    <ul class="songs scroll" id="song-list"></ul>
+  </form>
+  <form class="ask" id="song-ask">
+    <input id="song-text" type="text" maxlength="200" enterkeyhint="send" autocomplete="off" aria-label="Ask for other songs" placeholder="Other songs, like “90s, happy”">
+    <button type="submit" aria-label="Send"><svg><use href="#i-send"/></svg></button>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="save-sheet" autofocus aria-labelledby="save-title">
+  <form method="dialog">
+    <header><h2 id="save-title">Save your story</h2><button class="round" value="" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
+    <p>Press and hold the picture, then tap Save to Photos. After that, open it in Instagram.</p>
+    <img id="save-image" alt="Your finished story">
+  </form>
+</dialog>
+
+<noscript><p class="no-script">Story Suggest needs JavaScript. Please turn it on and open this page again.</p></noscript>
+</body>
+</html>
