@@ -1,0 +1,14 @@
+{
+  "name": "storytune",
+  "description": "Captions and song picks for Instagram stories and posts.",
+  "owner": {
+    "name": "Darshan Anand"
+  },
+  "plugins": [
+    {
+      "name": "storytune",
+      "source": "./",
+      "description": "Turn a photo into an Instagram caption and song picks that match what is actually in it."
+    }
+  ]
+}
